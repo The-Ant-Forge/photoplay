@@ -6,7 +6,7 @@ Photos tossed onto a table, one after another, until they pile up like a stack o
 
 - **Your own photos:** open the options, choose a folder, and every photo in it is used. Folders inside it are ignored. Your photos never leave your device.
 - **Family photos:** these need the family password. You only type it once on each device.
-- **Look closer:** click or tap a photo to pick it up. Click again to toss it back.
+- **Look closer:** click or tap a photo to pick it up. Click again to toss it back. Swipe it left for the next photo, or right for the one before.
 
 | Key | What it does |
 |---|---|

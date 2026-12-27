@@ -1,6 +1,7 @@
 import { backdropLayout } from './backdrop.ts'
 import type { BackgroundFit } from './backdrop.ts'
 import type { Backdrop } from './backgrounds.ts'
+import type { CloseUps } from './close-ups.ts'
 import { printLayout } from './geometry.ts'
 import type { Placed, Placement, Size } from './geometry.ts'
 import type { Pose } from './motion.ts'
@@ -27,6 +28,7 @@ export class Stage {
   readonly #player: Player
   readonly #pile: Pile
   readonly #prints: Prints
+  readonly #closeUps: CloseUps
   #background: Backdrop | null = null
   #fitting: { fit: BackgroundFit; percent: number } = { fit: 'fill', percent: 100 }
   #size: Size = { w: 0, h: 0 }
@@ -35,14 +37,13 @@ export class Stage {
   #drawnVersion = -1
   #screenIsClean = false
   #lastFrame = 0
-  /** A sharp copy of the open photo. It is separate so large pictures never stay on the pile. */
-  #closeUp: { photoId: string; side: number; bitmap: ImageBitmap | null } | null = null
 
-  constructor(canvas: HTMLCanvasElement, player: Player, pile: Pile, prints: Prints) {
+  constructor(canvas: HTMLCanvasElement, player: Player, pile: Pile, prints: Prints, closeUps: CloseUps) {
     this.#screen = layer(canvas)
     this.#player = player
     this.#pile = pile
     this.#prints = prints
+    this.#closeUps = closeUps
     prints.onChange = () => this.#redrawAll()
     this.#fit()
   }
@@ -125,14 +126,15 @@ export class Stage {
   #draw(): void {
     if (this.#pile.version !== this.#drawnVersion) this.#updatePile()
     const viewed = this.#player.viewed
-    if (!viewed) this.#dropCloseUp()
+    if (this.#player.phase === 'viewing') this.#closeUps.fit(this.pixels(Math.max(this.#size.w, this.#size.h)))
+    else this.#closeUps.clear()
     const moving = this.#player.flights.length > 0 || viewed !== null
     if (!moving && this.#screenIsClean) return
     copy(this.#desk, this.#screen)
     for (const flight of this.#player.flights) this.#paint(this.#screen.ctx, flight.item, this.#player.poseOf(flight))
     if (viewed) {
       const pose = this.#player.viewedPose()!
-      this.#paint(this.#screen.ctx, viewed.item, pose, this.#closeUpFor(viewed.item))
+      this.#paint(this.#screen.ctx, viewed.item, pose, this.#closeUps.get(viewed.item.photoId))
     }
     this.#screenIsClean = !moving
   }
@@ -219,33 +221,6 @@ export class Stage {
       ctx.drawImage(bitmap, image.x - print.w / 2, image.y - print.h / 2, image.w, image.h)
     }
     ctx.restore()
-  }
-
-  #closeUpFor(item: Item): ImageBitmap | null {
-    const { print, photoId } = item
-    const scale = Math.min(this.#size.w / print.w, this.#size.h / print.h)
-    const side = this.pixels(Math.max(print.w, print.h) * scale)
-    if (this.#closeUp?.photoId === photoId && this.#closeUp.side >= side) return this.#closeUp.bitmap
-    const previous = this.#closeUp?.photoId === photoId ? this.#closeUp.bitmap : null
-    const wanted = { photoId, side, bitmap: previous }
-    this.#closeUp = wanted
-    this.#prints
-      .photo(photoId)
-      ?.load(side)
-      .then(
-        (bitmap) => {
-          if (this.#closeUp !== wanted) return bitmap.close()
-          wanted.bitmap?.close()
-          wanted.bitmap = bitmap
-        },
-        () => {}, // The copy from the pile stays on show.
-      )
-    return previous
-  }
-
-  #dropCloseUp(): void {
-    this.#closeUp?.bitmap?.close()
-    this.#closeUp = null
   }
 
   #photosInUse(): Set<string> {

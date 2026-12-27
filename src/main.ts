@@ -1,4 +1,5 @@
 import { listBackgrounds, openBackground, OWN_BACKGROUND, ownBackground, saveOwnBackground } from './backgrounds.ts'
+import { CloseUps } from './close-ups.ts'
 import { DownloadError } from './download.ts'
 import type { Size } from './geometry.ts'
 import { Pile } from './pile.ts'
@@ -12,8 +13,9 @@ import { decode } from './sources/decode.ts'
 import { folderSource, pickFolder, rememberedFolder } from './sources/folder.ts'
 import type { Picked } from './sources/folder.ts'
 import { fetchIndex, forgetKey, reopen, unlock } from './sources/published.ts'
-import type { PhotoSource } from './sources/types.ts'
+import type { Photo, PhotoSource } from './sources/types.ts'
 import { Stage } from './stage.ts'
+import { watchSwipes } from './swipe.ts'
 import { createNotice } from './ui/notice.ts'
 import { Panel, toggleFullScreen } from './ui/panel.ts'
 import { onShiftAlone, PhotoName } from './ui/photo-name.ts'
@@ -35,24 +37,36 @@ const style = (): PrintStyle => {
   const { size, border } = librarySettings(settings, show.source ?? { id: '', defaultBorder: 'even' })
   return { size, border, shadow: settings.shadow }
 }
+const prepare = (photo: Photo) => prints.prepare(photo, stage.pixels(style().size * Math.min(desk().w, desk().h)))
+const closeUps = new CloseUps(prepare)
 const show: Show = new Show({
-  prepare: (photo) => prints.prepare(photo, stage.pixels(style().size * Math.min(desk().w, desk().h))),
+  prepare,
   notify,
   order: () => ({ by: settings.order, back: settings.back }),
   rng: Math.random,
 })
 const player = new Player({
   next: () => show.next(),
+  beside: (id, step) => show.beside(id, step),
   pile,
   desk,
   style,
   maxTilt: () => (settings.tiltDegrees * Math.PI) / 180,
   intervalMs: () => settings.seconds * 1000,
   reducedMotion: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
-  onView: (id) => (photoName.name = id && (prints.photo(id)?.name ?? null)),
+  onView: (id) => {
+    photoName.name = id && (prints.photo(id)?.name ?? null)
+    if (id) loadAround(id)
+  },
   rng: Math.random,
 })
-const stage: Stage = new Stage(canvas, player, pile, prints)
+const stage: Stage = new Stage(canvas, player, pile, prints, closeUps)
+
+/** Loads the open photo at full size, then the ones a swipe would show. */
+function loadAround(id: string): void {
+  const photo = prints.photo(id)
+  if (photo) closeUps.want([photo, ...show.neighbours(id)])
+}
 
 let reachable = true
 const [backgrounds, published] = await Promise.all([
@@ -94,6 +108,7 @@ function apply(changed: Settings): void {
   if (settings.order !== before.order || settings.back !== before.back) {
     show.reorder()
     player.discardNext()
+    if (player.viewed) loadAround(player.viewed.item.photoId)
   }
   stage.setBackgroundFit(settings.backgroundFit, settings.backgroundPercent)
   if (settings.background !== before.background) void showBackground()
@@ -258,9 +273,15 @@ onShiftAlone(() => {
   apply({ ...settings, showNames: !settings.showNames })
   panel.refresh()
 })
+const wasDragged = watchSwipes(canvas, {
+  ready: () => player.viewed !== null,
+  drag: (dx) => player.drag(dx),
+  release: () => player.release(),
+  swipe: (step) => player.turn(step),
+})
 canvas.addEventListener('click', (e) => {
   // The later clicks of a double click are not separate requests.
-  if (e.detail <= 1) player.click({ x: e.clientX, y: e.clientY })
+  if (e.detail <= 1 && !wasDragged()) player.click({ x: e.clientX, y: e.clientY })
 })
 // Otherwise a slider used earlier would keep the keyboard shortcuts to itself.
 canvas.addEventListener('pointerdown', () => (document.activeElement as HTMLElement | null)?.blur())
@@ -273,7 +294,7 @@ function safeStorage(): Storage | null {
   }
 }
 
-if (import.meta.env.MODE === 'test') Object.assign(window, { __photoplay: { player, pile, prints, stage, decode } })
+if (import.meta.env.MODE === 'test') Object.assign(window, { __photoplay: { player, pile, prints, closeUps, stage, decode } })
 photoName.wanted = settings.showNames
 stage.setBackgroundFit(settings.backgroundFit, settings.backgroundPercent)
 stage.start()

@@ -4,10 +4,11 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import type { Pile } from '../src/pile.ts'
 import type { Player } from '../src/player.ts'
+import type { CloseUps } from '../src/close-ups.ts'
 import type { Prints } from '../src/prints.ts'
 import type { decode } from '../src/sources/decode.ts'
 
-type Debug = { player: Player; pile: Pile; prints: Prints; decode: typeof decode }
+type Debug = { player: Player; pile: Pile; prints: Prints; closeUps: CloseUps; decode: typeof decode }
 declare global {
   interface Window {
     __photoplay: Debug

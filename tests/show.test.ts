@@ -72,3 +72,29 @@ test('when downloads keep failing it says so and stops for now, instead of tryin
   broken.clear()
   expect(await show.next()).not.toBeNull()
 })
+
+test('the photo beside another can be fetched in either direction', async () => {
+  const { show } = setup(['a', 'b', 'c'], [])
+  await show.next()
+  expect((await show.beside('b', 1))?.photoId).toBe('c')
+  expect((await show.beside('b', -1))?.photoId).toBe('a')
+})
+
+test('moving to the next photo steps past unreadable ones', async () => {
+  const { show, notices } = setup(['a', 'b', 'c'], ['b'])
+  expect((await show.beside('a', 1))?.photoId).toBe('c')
+  expect(notices).toEqual(['1 photo could not be read'])
+})
+
+test('a lone photo has nothing beside it', async () => {
+  const { show, notices } = setup(['a'], [])
+  expect(await show.beside('a', 1)).toBeNull()
+  expect(notices).toEqual([])
+})
+
+test('the neighbours of a photo are known, so they can be loaded early', () => {
+  const { show } = setup(['a', 'b', 'c'], [])
+  expect(show.neighbours('a').map((p) => p.name)).toEqual(['b', 'c'])
+  expect(setup(['a', 'b'], []).show.neighbours('a').map((p) => p.name)).toEqual(['b'])
+  expect(setup(['a'], []).show.neighbours('a')).toEqual([])
+})

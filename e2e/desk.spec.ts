@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { expect, test } from './test.ts'
 import { count, openPage, phase, skip, top, withPile } from './desk.ts'
 import { jpeg, makeFolder } from './photos.ts'
@@ -126,4 +127,65 @@ test('a slow double click still leaves the photo open', async ({ page }) => {
   await page.mouse.up({ clickCount: 2 })
   await page.waitForTimeout(100)
   expect(await phase(page)).toBe('viewing')
+})
+
+/** Drags across the middle of the page with one finger, or with the mouse where there is no touch screen. */
+async function swipe(page: Page, by: number, touch: boolean): Promise<void> {
+  const { width, height } = page.viewportSize()!
+  const [x, y] = [width / 2 - by / 2, height / 2]
+  if (!touch) {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + by, y + 5, { steps: 6 })
+    return page.mouse.up()
+  }
+  await page.evaluate(
+    ({ x, y, by }) => {
+      const desk = document.querySelector('#desk')!
+      const send = (type: string, clientX: number) =>
+        desk.dispatchEvent(
+          new PointerEvent(type, { clientX, clientY: y, pointerId: 7, isPrimary: true, pointerType: 'touch', bubbles: true }),
+        )
+      send('pointerdown', x)
+      for (let i = 1; i <= 6; i++) send('pointermove', x + (by * i) / 6)
+      send('pointerup', x + by)
+    },
+    { x, y, by },
+  )
+}
+const viewed = (page: Page) => page.evaluate(() => window.__photoplay.player.viewed?.item.photoId ?? null)
+const nameOf = (page: Page) =>
+  page.evaluate(() => {
+    const { player, prints } = window.__photoplay
+    return player.viewed && prints.photo(player.viewed.item.photoId)!.name
+  })
+
+test('swiping an open photo left shows the next one, and right the one before @touch', async ({ page, hasTouch }) => {
+  await withPile(page, await makeFolder(5), 2)
+  const spot = await top(page)
+  if (hasTouch) await page.touchscreen.tap(spot.x, spot.y)
+  else await page.mouse.click(spot.x, spot.y)
+  await expect.poll(() => nameOf(page)).toBe('photo - 2.jpg')
+  await page.waitForTimeout(500)
+
+  await swipe(page, -160, hasTouch)
+  await expect.poll(() => nameOf(page)).toBe('photo - 3.jpg')
+  await expect.poll(() => count(page)).toBe(2)
+  await page.waitForTimeout(500)
+  await swipe(page, 160, hasTouch)
+  await expect.poll(() => nameOf(page)).toBe('photo - 2.jpg')
+  await page.waitForTimeout(500)
+  await swipe(page, 160, hasTouch)
+  await expect.poll(() => nameOf(page)).toBe('photo - 1.jpg')
+  await expect.poll(() => count(page)).toBe(2)
+})
+
+test('a small drag leaves the photo open', async ({ page }) => {
+  await withPile(page, await makeFolder(5), 2)
+  const spot = await top(page)
+  await page.mouse.click(spot.x, spot.y)
+  await page.waitForTimeout(500)
+  await swipe(page, -25, false)
+  await page.waitForTimeout(300)
+  expect(await viewed(page)).toBe(spot.photoId)
 })

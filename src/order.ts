@@ -29,19 +29,34 @@ export class Sequence {
   /** Null only when there are no photos left. */
   next(): Photo | null {
     if (this.#photos.length === 0) return null
-    if (this.#position >= this.#round.length) {
-      this.#round = this.#random ? this.#shuffled() : [...this.#photos]
-      this.#position = 0
-    }
+    if (this.#position >= this.#round.length) this.#startRound()
     this.#last = this.#round[this.#position++]
     return this.#last
   }
 
   /** Leaves a photo out from now on. */
   drop(id: string): void {
-    const upcoming = this.#round.slice(this.#position)
+    const index = this.#round.findIndex((p) => p.id === id)
+    if (index >= 0 && index < this.#position) this.#position--
     this.#photos = this.#photos.filter((p) => p.id !== id)
-    this.#round = upcoming.filter((p) => p.id !== id)
+    this.#round = this.#round.filter((p) => p.id !== id)
+  }
+
+  /** The other photos, nearest first, walking onwards (1) or back (-1) from this one and round at the ends. */
+  around(id: string, step: 1 | -1): Photo[] {
+    if (this.#round.length === 0) this.#startRound()
+    const at = this.#round.findIndex((p) => p.id === id)
+    const n = this.#round.length
+    return this.#round.map((_, i) => this.#round[(at + step * (i + 1) + n * 2) % n]).filter((p) => p.id !== id)
+  }
+
+  /** Notes that a photo has just been looked at, so if it was next in line it is not repeated. */
+  seen(id: string): void {
+    if (this.#round[this.#position]?.id === id) this.#last = this.#round[this.#position++]
+  }
+
+  #startRound(): void {
+    this.#round = this.#random ? this.#shuffled() : [...this.#photos]
     this.#position = 0
   }
 

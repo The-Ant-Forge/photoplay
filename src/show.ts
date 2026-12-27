@@ -49,13 +49,33 @@ export class Show {
   }
 
   async next(): Promise<NextPhoto | null> {
-    const source = this.#source
     const sequence = this.#sequence
-    if (!source || !sequence) return null
+    return sequence && this.#firstReadable(sequence, () => sequence.next())
+  }
+
+  /** The photo after (1) or before (-1) this one, or null if there is no other. */
+  async beside(id: string, step: 1 | -1): Promise<NextPhoto | null> {
+    const sequence = this.#sequence
+    if (!sequence) return null
+    const others = sequence.around(id, step)
+    const found = await this.#firstReadable(sequence, () => others.shift() ?? null)
+    if (found) sequence.seen(found.photoId)
+    return found
+  }
+
+  /** The next photo and the one before it, for loading early. */
+  neighbours(id: string): Photo[] {
+    const nearest = ([1, -1] as const).flatMap((step) => this.#sequence?.around(id, step).slice(0, 1) ?? [])
+    return [...new Set(nearest)]
+  }
+
+  async #firstReadable(sequence: Sequence, pick: () => Photo | null): Promise<NextPhoto | null> {
+    const source = this.#source
+    if (!source) return null
     let failed = false
     let missed = 0
     for (let tries = sequence.length; tries > 0; tries--) {
-      const photo = sequence.next()
+      const photo = pick()
       if (!photo) break
       try {
         const natural = await this.#deps.prepare(photo)
@@ -72,7 +92,10 @@ export class Show {
         if (source === this.#source) this.#unreadable.add(photo.id)
       }
     }
-    if (failed && source === this.#source) this.#deps.notify('None of the photos in that folder could be read')
+    if (failed && source === this.#source) {
+      if (sequence.length > 0) this.#report()
+      else this.#deps.notify('None of the photos in that folder could be read')
+    }
     return null
   }
 

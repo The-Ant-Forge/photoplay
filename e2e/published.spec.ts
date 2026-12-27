@@ -129,3 +129,27 @@ test('a stalled photo index is reported, not mistaken for nothing published', as
   await expect(page.getByRole('status')).toHaveText('The family photos could not be reached. Check your connection and reload the page.')
   await expect(page.getByRole('button', { name: 'Choose folder' })).toBeVisible()
 })
+
+test('the photos either side are ready before a swipe, even if the connection then drops', async ({ page }) => {
+  await visit(page)
+  await unlock(page)
+  await expect.poll(() => count(page)).toBe(1)
+  await page.evaluate(() => {
+    const { player, pile } = window.__photoplay
+    const { cx, cy } = pile.items[0].at
+    player.togglePause()
+    player.click({ x: cx, y: cy })
+  })
+  await page.waitForTimeout(1500)
+  await page.route('**/*.bin', (route) => route.abort())
+  const turned = (step: 1 | -1) =>
+    page.evaluate(async (step) => {
+      const { player, prints, closeUps } = window.__photoplay
+      player.turn(step)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      const id = player.viewed?.item.photoId
+      return id ? { name: prints.photo(id)!.name, sharp: closeUps.get(id) !== null } : null
+    }, step)
+  // Three photos, so the one before the first is the last.
+  expect(await turned(-1)).toEqual({ name: 'harbour 3.jpg', sharp: true })
+})

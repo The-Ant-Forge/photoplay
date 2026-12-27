@@ -9,6 +9,7 @@ const KEEP_RECENT = 4
 export class Prints {
   #entries = new Map<string, Entry>()
   #loading = new Set<string>()
+  #preparing = new Map<string, { side: number; done: Promise<void> }>()
   #order = 0
   onChange: () => void = () => {}
 
@@ -16,7 +17,7 @@ export class Prints {
   async prepare(photo: Photo, side: number): Promise<Size> {
     const known = this.#entries.get(photo.id)
     if (known && known.side >= side) known.order = this.#order++
-    else this.#store(photo, await photo.load(side), side)
+    else await this.#fetch(photo, side)
     return this.size(photo.id)!
   }
 
@@ -59,6 +60,21 @@ export class Prints {
       entry.bitmap.close()
       this.#entries.delete(id)
     }
+  }
+
+  /** Joins a load already under way, if it is large enough. */
+  #fetch(photo: Photo, side: number): Promise<void> {
+    const under = this.#preparing.get(photo.id)
+    if (under && under.side >= side) return under.done
+    const mine = {
+      side,
+      done: photo
+        .load(side)
+        .then((bitmap) => this.#store(photo, bitmap, side))
+        .finally(() => this.#preparing.get(photo.id) === mine && this.#preparing.delete(photo.id)),
+    }
+    this.#preparing.set(photo.id, mine)
+    return mine.done
   }
 
   #store(photo: Photo, bitmap: ImageBitmap, side: number, order = this.#order++): void {

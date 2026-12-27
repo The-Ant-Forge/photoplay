@@ -2,12 +2,12 @@ import { expect, test } from 'vitest'
 import type { Size } from '../src/geometry.ts'
 import { TOSS_MS } from '../src/motion.ts'
 import { Pile } from '../src/pile.ts'
-import { Player, type NextPhoto } from '../src/player.ts'
+import { Player, type NextPhoto, type PlayerDeps } from '../src/player.ts'
 import { seeded } from '../src/random.ts'
 
 const INTERVAL = 5000
 
-function setup(next?: () => Promise<NextPhoto | null>) {
+function setup(next?: () => Promise<NextPhoto | null>, beside?: PlayerDeps['beside']) {
   let count = 0
   let calls = 0
   let desk: Size = { w: 1280, h: 720 }
@@ -17,6 +17,9 @@ function setup(next?: () => Promise<NextPhoto | null>) {
       calls++
       return next ? next() : Promise.resolve({ photoId: `p${++count}`, natural: { w: 300, h: 200 } })
     },
+    beside:
+      beside ??
+      ((id, step) => Promise.resolve({ photoId: `p${Number(id.slice(1)) + step}`, natural: { w: 300, h: 200 } })),
     pile,
     desk: () => desk,
     style: () => ({ size: 0.35, border: { style: 'even', color: '#fff', width: 0.04 }, shadow: 0.4 }),
@@ -225,4 +228,101 @@ test('the photo waiting to be tossed is known, so its picture can be kept', asyn
   const { player, run } = setup()
   await run(2000)
   expect(player.waiting).toBe('p2')
+})
+
+test('turning to the next photo tosses this one back and opens the next', async () => {
+  const { player, pile, run, open } = setup()
+  await run(2000)
+  open()
+  await run(500)
+  player.turn(1)
+  expect(player.flights.map((f) => f.item.photoId)).toEqual(['p1'])
+  await run(TOSS_MS + 100)
+  expect(player.viewed?.item.photoId).toBe('p2')
+  expect(pile.items.map((i) => i.photoId)).toEqual(['p1'])
+  await run(INTERVAL * 3)
+  expect(player.viewed?.item.photoId).toBe('p2')
+})
+
+test('a photo already on the desk is picked up from there, not copied', async () => {
+  const { player, pile, run, open } = setup()
+  await run(INTERVAL + 1500)
+  open()
+  expect(player.viewed?.item.photoId).toBe('p2')
+  await run(500)
+  player.turn(-1)
+  await run(1000)
+  expect(player.viewed?.item.photoId).toBe('p1')
+  expect(pile.items.map((i) => i.photoId)).toEqual(['p2'])
+})
+
+test('turning straight back catches the photo in the air without a jump', async () => {
+  const { player, run, open } = setup()
+  await run(2000)
+  open()
+  await run(500)
+  player.turn(1)
+  await run(50)
+  const flying = player.poseOf(player.flights[0])
+  player.turn(-1)
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(player.viewed?.item.photoId).toBe('p1')
+  expect(player.viewedPose()!.scale).toBeCloseTo(flying.scale)
+  expect(player.viewedPose()!.cx).toBeCloseTo(flying.cx)
+  expect(player.flights.map((f) => f.item.photoId)).toEqual(['p2'])
+})
+
+test('a photo reached by turning is not tossed again right after', async () => {
+  const { player, run, open } = setup()
+  await run(2000)
+  expect(player.waiting).toBe('p2')
+  open()
+  await run(500)
+  player.turn(1)
+  await run(500)
+  expect(player.waiting).toBeNull()
+})
+
+test('no photos are tossed while the next one loads, and Escape stops waiting for it', async () => {
+  let deliver!: (p: NextPhoto) => void
+  const { player, run, open, tossed } = setup(undefined, () => new Promise((resolve) => (deliver = resolve)))
+  await run(2000)
+  open()
+  await run(500)
+  player.turn(1)
+  await run(INTERVAL * 2)
+  expect(tossed()).toBe(1)
+  expect(player.phase).toBe('viewing')
+  expect(player.escape()).toBe(true)
+  deliver({ photoId: 'late', natural: { w: 3, h: 2 } })
+  await run(500)
+  expect(player.viewed).toBeNull()
+  await run(INTERVAL)
+  expect(tossed()).toBe(2)
+})
+
+test('if there is no other photo, turning just puts this one back', async () => {
+  const { player, run, open, tossed } = setup(undefined, () => Promise.resolve(null))
+  await run(2000)
+  open()
+  await run(500)
+  player.turn(1)
+  await run(1000)
+  expect(player.phase).toBe('tossing')
+  expect(tossed()).toBe(1)
+})
+
+test('an open photo follows the finger and settles back when let go', async () => {
+  const { player, run, open } = setup()
+  await run(2000)
+  open()
+  await run(500)
+  player.drag(-40)
+  await run(200)
+  expect(player.viewedPose()!.cx).toBeCloseTo(600)
+  player.release()
+  await run(600)
+  expect(player.viewedPose()!.cx).toBeCloseTo(640, 0)
+  expect(player.phase).toBe('viewing')
 })

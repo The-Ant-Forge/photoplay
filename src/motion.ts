@@ -46,15 +46,15 @@ function entry(to: Placement, print: Size, desk: Size, seed: number): Placement 
 }
 
 /** A photo picked up from the desk and held up to the viewer. */
-export function viewPose(from: Placement, print: Size, desk: Size, t: number): Pose {
+export function viewPose(from: Placement & { scale?: number; lift?: number }, print: Size, desk: Size, t: number): Pose {
   const k = easeInOut(Math.min(t, 1))
   const full = VIEW_FILL * Math.min(desk.w / print.w, desk.h / print.h)
   return {
     cx: mix(from.cx, desk.w / 2, k),
     cy: mix(from.cy, desk.h / 2, k),
     angle: mix(from.angle, 0, k),
-    scale: mix(1, full, k),
-    lift: k,
+    scale: mix(from.scale ?? 1, full, k),
+    lift: mix(from.lift ?? 0, 1, k),
     alpha: 1,
   }
 }

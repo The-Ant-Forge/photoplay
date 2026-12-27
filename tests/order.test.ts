@@ -73,3 +73,31 @@ test('dropping a photo does not skip the next one', () => {
   s.drop('b')
   expect(take(s, 3)).toEqual(['c', 'a', 'c'])
 })
+
+test('the photos around one are listed nearest first, going round at the ends', () => {
+  const s = sequence(['a', 'b', 'c', 'd'].map((n) => photo(n)), 'name')
+  expect(s.around('b', 1).map((p) => p.name)).toEqual(['c', 'd', 'a'])
+  expect(s.around('a', -1).map((p) => p.name)).toEqual(['d', 'c', 'b'])
+})
+
+test('in random order, back leads to the photo shown before', () => {
+  const s = sequence(Array.from({ length: 9 }, (_, i) => photo(`p${i}`)), 'random')
+  const [first, second] = take(s, 2)
+  expect(s.around(second!, -1)[0].name).toBe(first)
+  expect(s.around(first!, 1)[0].name).toBe(second)
+})
+
+test('a photo already looked at is not shown again straight away', () => {
+  const s = sequence(['a', 'b', 'c', 'd'].map((n) => photo(n)), 'name')
+  s.next()
+  s.seen('b')
+  s.seen('d')
+  expect(take(s, 2)).toEqual(['c', 'd'])
+})
+
+test('dropping a photo keeps the earlier ones within reach', () => {
+  const s = sequence(['a', 'b', 'c'].map((n) => photo(n)), 'name')
+  take(s, 2)
+  s.drop('b')
+  expect(s.around('c', -1)[0].name).toBe('a')
+})

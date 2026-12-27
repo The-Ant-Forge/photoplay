@@ -188,7 +188,7 @@ export class Panel {
     const look = THEME_LOOKS[settings.theme]
     this.#label('[data-theme-button]', look.icon, `Theme: ${look.name}`)
     document.documentElement.dataset.theme = settings.theme
-    this.#find('[data-empty]').hidden = current !== null || this.#view.locked()
+    this.#find('[data-empty]').hidden = current !== null || this.#view.folders().length > 0
     this.#find('[data-unlock]').hidden = !this.#view.locked()
     this.#find('[data-security]').hidden = !this.#view.canForget()
     this.#listLibraries(current?.id ?? null)

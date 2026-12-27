@@ -148,8 +148,25 @@ async function unlockPublished(): Promise<void> {
   panel.close()
   const result = await askPassword(document.body, tryPassword)
   if (result === 'unlocked') openLibrary(libraries[0])
-  else if (!show.source) panel.open()
+  else if (!show.source) {
+    // Open the options first, so there is something to go on from if no folder is chosen.
+    panel.open()
+    if (result === 'own-folder') await useOwnPhotos()
+  }
   panel.refresh()
+}
+
+/** Goes back to a folder added earlier, or asks for the first one. */
+async function useOwnPhotos(): Promise<void> {
+  const known = ownFolder()
+  if (!known) return addFolder()
+  await chooseLibrary(known)
+  if (show.source) panel.close()
+}
+
+/** The visitor's folder from last time, or else the first on their list. */
+function ownFolder(): string | undefined {
+  return (folders.list.find((f) => f.id === settings.library) ?? folders.list[0])?.id
 }
 
 async function forgetPassword(): Promise<void> {
@@ -236,11 +253,13 @@ async function begin(): Promise<void> {
     reachable = false
   }
   if (!reachable) notify('The family photos could not be reached. Check your connection and reload the page.')
-  if (folders.list.some((f) => f.id === settings.library)) await reopenFolder(settings.library!)
+  // Someone with a folder has been here before, so do not ask for the password unless they were last looking at the family photos.
+  const own = ownFolder()
+  if (own && (own === settings.library || (settings.library === null && libraries.length === 0))) await reopenFolder(own)
   if (show.source) return
   const last = libraries.find((l) => l.id === settings.library) ?? libraries[0]
   if (last) openLibrary(last)
-  else if (published && reachable) await unlockPublished()
+  else if (published && reachable && !(own && settings.library === own)) await unlockPublished()
   else panel.open()
 }
 

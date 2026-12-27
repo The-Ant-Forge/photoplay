@@ -1,6 +1,6 @@
 import { expect, test } from './test.ts'
 import type { Page } from '@playwright/test'
-import { chooseFolder, count, skip } from './desk.ts'
+import { chooseFolder, chooseFrom, count, skip } from './desk.ts'
 import { makeFolder } from './photos.ts'
 
 const visit = async (page: Page) => {
@@ -81,8 +81,7 @@ test('my own photos need no password and never leave the device', async ({ page,
     if (!r.url().startsWith(baseURL!) || r.method() !== 'GET' || r.postData()) sent.push(`${r.method()} ${r.url()}`)
   })
   await visit(page)
-  await page.getByRole('button', { name: 'Use my own photos' }).click()
-  await chooseFolder(page, await makeFolder(3))
+  await chooseFrom(page, page.getByRole('button', { name: 'Use my own photos' }), await makeFolder(3))
   await expect.poll(() => count(page)).toBe(1)
   await skip(page)
   await expect.poll(() => count(page)).toBe(2)
@@ -167,4 +166,73 @@ test('forgetting the password has its own section, only once unlocked', async ({
   await expect(security.getByRole('button', { name: 'Forget password on this device' })).toBeVisible()
   // The album belongs to the page, so it has no cross.
   await expect(page.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
+})
+
+test('someone without the password is told how to start, and that their photos stay put', async ({ page }) => {
+  await visit(page)
+  const hint = page.getByText('Add a folder of photos to start. They stay on this device.')
+  await expect(hint).toBeHidden()
+  const waiting = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Use my own photos' }).click()
+  await waiting
+  // This is what is left on screen if they change their mind about the folder.
+  await expect(hint).toBeVisible()
+  await chooseFolder(page, await makeFolder(2))
+  await expect.poll(() => count(page)).toBe(1)
+  await page.keyboard.press('o')
+  await expect(hint).toBeHidden()
+})
+
+test('leaving the password box with Escape does not open the folder window', async ({ page }) => {
+  let opened = false
+  page.on('filechooser', () => (opened = true))
+  await visit(page)
+  await expect(box(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Add folder' })).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(opened).toBe(false)
+})
+
+test('someone who already has a folder goes straight to it', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome and Edge remember folders')
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      showDirectoryPicker: async () => {
+        sessionStorage.asked = Number(sessionStorage.asked ?? 0) + 1
+        const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Holiday', { create: true })
+        const file = await (await folder.getFileHandle('a.png', { create: true })).createWritable()
+        await file.write(await new Promise<Blob>((resolve) => document.createElement('canvas').toBlob((b) => resolve(b!))))
+        await file.close()
+        return folder
+      },
+    })
+    Object.assign(FileSystemDirectoryHandle.prototype, { queryPermission: async () => 'granted', requestPermission: async () => 'granted' })
+  })
+  const own = page.getByRole('button', { name: 'Use my own photos' })
+  const asked = () => page.evaluate(() => sessionStorage.asked)
+  const lastShown = (library: string | null) =>
+    page.evaluate((library) => {
+      const settings = JSON.parse(localStorage.getItem('photoplay-settings')!)
+      localStorage.setItem('photoplay-settings', JSON.stringify({ ...settings, library }))
+    }, library)
+  await page.goto('./')
+  await own.click()
+  await expect.poll(() => count(page)).toBe(1)
+  await expect(page.locator('#options')).toBeHidden()
+
+  for (const library of ['folder:Holiday', null]) {
+    await lastShown(library)
+    await page.reload()
+    await expect.poll(() => count(page)).toBe(1)
+    await expect(box(page)).toBeHidden()
+  }
+
+  // The family album was on show last time, so the password is wanted, but the folder is still a click away.
+  await lastShown('the album')
+  await page.reload()
+  await expect(box(page)).toBeVisible()
+  await own.click()
+  await expect.poll(() => count(page)).toBe(1)
+  expect(await asked()).toBe('1')
 })

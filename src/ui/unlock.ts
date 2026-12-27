@@ -1,4 +1,5 @@
 export type UnlockResult = 'unlocked' | 'wrong' | 'unreachable'
+export type UnlockChoice = 'unlocked' | 'own-folder' | 'cancelled'
 
 const MESSAGES = {
   wrong: "That password didn't work. Please try again.",
@@ -6,7 +7,7 @@ const MESSAGES = {
 }
 
 /** Asks for the family password until it works or the person would rather use their own photos. */
-export function askPassword(root: HTMLElement, tryIt: (password: string) => Promise<UnlockResult>): Promise<'unlocked' | 'own-folder'> {
+export function askPassword(root: HTMLElement, tryIt: (password: string) => Promise<UnlockResult>): Promise<UnlockChoice> {
   const dialog = document.createElement('dialog')
   dialog.className = 'unlock'
   dialog.setAttribute('aria-labelledby', 'unlock-title')
@@ -31,7 +32,7 @@ export function askPassword(root: HTMLElement, tryIt: (password: string) => Prom
   const alert = find('[role=alert]')
 
   return new Promise((resolve) => {
-    const finish = (result: 'unlocked' | 'own-folder') => {
+    const finish = (result: UnlockChoice) => {
       dialog.remove()
       resolve(result)
     }
@@ -43,7 +44,7 @@ export function askPassword(root: HTMLElement, tryIt: (password: string) => Prom
       button.setAttribute('aria-pressed', String(shown))
     }
     find('[data-own]').onclick = () => finish('own-folder')
-    dialog.oncancel = () => finish('own-folder')
+    dialog.oncancel = () => finish('cancelled')
     find('form').onsubmit = async (e) => {
       e.preventDefault()
       submit.disabled = true

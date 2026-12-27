@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { Pile } from '../src/pile.ts'
 import type { Player } from '../src/player.ts'
 import type { CloseUps } from '../src/close-ups.ts'
@@ -36,6 +36,11 @@ export async function openPage(page: Page): Promise<void> {
 export async function chooseFolder(page: Page, dir: string): Promise<void> {
   const button = page.getByRole('button', { name: 'Add folder' })
   if (!(await button.isVisible())) await page.keyboard.press('o')
+  await chooseFrom(page, button, dir)
+}
+
+/** Clicks a button that opens the folder window straight away, and picks this folder. */
+export async function chooseFrom(page: Page, button: Locator, dir: string): Promise<void> {
   const waiting = page.waitForEvent('filechooser')
   await button.click()
   const chooser = await waiting

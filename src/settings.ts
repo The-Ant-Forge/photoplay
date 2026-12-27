@@ -54,7 +54,7 @@ export function loadSettings(store: Store | null): Settings {
     order: oneOf(ORDERS, saved.order, 'taken'),
     back: saved.back === true,
     seconds: within(LIMITS.seconds, saved.seconds, 3),
-    tiltDegrees: within(LIMITS.tiltDegrees, saved.tiltDegrees, 12),
+    tiltDegrees: within(LIMITS.tiltDegrees, saved.tiltDegrees, 20),
     shadow: within(LIMITS.shadow, saved.shadow, 0.4),
     showNames: saved.showNames === true,
     theme: oneOf(THEMES, saved.theme, 'auto'),

@@ -12,7 +12,7 @@ test('starts with sensible settings', () => {
   const s = loadSettings(memory())
   expect(s).toEqual({
     library: null, background: null, backgroundFit: 'fill', backgroundPercent: 100, order: 'taken', back: false,
-    seconds: 3, tiltDegrees: 12, shadow: 0.4, showNames: false, theme: 'auto', perLibrary: {},
+    seconds: 3, tiltDegrees: 20, shadow: 0.4, showNames: false, theme: 'auto', perLibrary: {},
   })
   expect(librarySettings(s, folder)).toEqual({ size: 0.35, border: { style: 'even', color: '#ffffff', width: 0.04 } })
   expect(librarySettings(s, published).border.style).toBe('none')

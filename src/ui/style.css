@@ -1,0 +1,174 @@
+.notice, .photo-name {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  box-sizing: border-box;
+  padding: 0.4em 0.9em;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.72);
+  color: #fff;
+  font: 500 1rem/1.4 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+.notice { top: max(1.25rem, env(safe-area-inset-top)); }
+.photo-name {
+  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  font-size: clamp(1.1rem, 2.4vmin, 1.8rem);
+  overflow-wrap: anywhere;
+}
+.notice[hidden], .photo-name[hidden] { display: none; }
+
+/* The panel is styled as the back of a photographic print: cool white paper, blue lab stamp ink. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f3f6f8, #1f2a36);
+  --ink: light-dark(#1d2b3a, #e6ecf1);
+  --stamp: light-dark(#2f4f9e, #9db6f2);
+  --faint: light-dark(#c9d3dc, #46586a);
+  --field: light-dark(#ffffff, #2b3947);
+  --quiet: light-dark(#4b5c6d, #a9b8c6);
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+[hidden] { display: none !important; }
+body.idle #desk { cursor: none; }
+
+.options-button, .options {
+  color: var(--ink);
+  font: 400 0.95rem/1.35 "Segoe UI", system-ui, sans-serif;
+}
+.options-button {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 2px;
+  background: var(--paper);
+  box-shadow: 2px 2px 6px rgb(0 0 0 / 0.5);
+  cursor: pointer;
+  transition: opacity 0.25s;
+}
+body.idle .options-button:not(:focus-visible) { opacity: 0; pointer-events: none; }
+
+.options {
+  position: fixed;
+  inset: 0 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: min(22rem, 100vw);
+  box-sizing: border-box;
+  background: var(--paper);
+  box-shadow: -4px 0 18px rgb(0 0 0 / 0.45);
+}
+.options .bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.9rem 1.1rem;
+  border-bottom: 2px solid var(--stamp);
+}
+.options button.theme:not(.swatch) { display: grid; place-items: center; width: 2.4rem; margin-left: auto; padding: 0; }
+.options .theme svg { width: 1.25rem; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.options .scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.4rem 1.1rem max(1.2rem, env(safe-area-inset-bottom));
+}
+.options fieldset { min-width: 0; margin: 0; padding: 0.9rem 0 0.4rem; border: 0; }
+.options legend { padding: 0; color: var(--stamp); font-size: 1.2rem; font-weight: 600; }
+.options .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.5rem 0; }
+.options .field { display: block; margin: 0.8rem 0; }
+.options .check { display: flex; gap: 0.5rem; margin: 0.5rem 0; }
+.options .value { font-weight: 600; }
+.options select, .options input[type='range'] { display: block; width: 100%; margin: 0.3rem 0 0; box-sizing: border-box; }
+.options select, .options button:not(.swatch) {
+  min-height: 2.2rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--faint);
+  border-radius: 2px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+}
+.options button { cursor: pointer; }
+.options button:not(.swatch):hover { border-color: var(--stamp); }
+.options input { accent-color: var(--stamp); }
+.options :focus-visible, .options-button:focus-visible { outline: 3px solid var(--stamp); outline-offset: 2px; }
+.options .swatch { width: 2.2rem; height: 2.2rem; padding: 0; border: 1px solid #8493a1; border-radius: 2px; }
+.options .swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--stamp); }
+.options input[type='color'] { width: 3rem; height: 2.2rem; padding: 2px; border: 1px solid #8493a1; border-radius: 2px; background: var(--field); }
+.options .empty { margin: 0.4rem 0; }
+.options .keys { margin: 1rem 0 0; color: var(--quiet); font-size: 0.85rem; line-height: 1.9; }
+.options kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--faint); border-radius: 2px; background: var(--field); color: var(--ink); font: inherit; }
+
+.preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  height: 132px;
+  margin: 0.6rem 0;
+  overflow: hidden;
+  background: linear-gradient(#6b4526, #5b3a21 48%, #4c2f1a 49%, #61401f);
+}
+.preview i { position: relative; flex: none; }
+.preview b { position: absolute; background: linear-gradient(#8fb4cf 55%, #59794f 56%); }
+
+@media (pointer: coarse) {
+  .options select, .options button:not(.swatch), .options .swatch { min-height: 2.75rem; }
+  .options .swatch { width: 2.75rem; }
+  .options input[type='range'] { height: 2.2rem; }
+  .options .keys { display: none; }
+}
+@media (max-width: 30rem) {
+  .options { inset: auto 0 0; width: 100vw; max-height: 72vh; box-shadow: 0 -4px 18px rgb(0 0 0 / 0.45); }
+}
+.reopen {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  max-width: 90vw;
+  padding: 0.9rem 1.6rem;
+  border: 0;
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 3px 3px 10px rgb(0 0 0 / 0.5);
+  font: 600 1.1rem/1.4 "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
+}
+.unlock {
+  width: min(24rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  padding: 1.6rem;
+  border: 0;
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 16px rgb(0 0 0 / 0.55);
+  font: 400 1rem/1.4 "Segoe UI", system-ui, sans-serif;
+}
+.unlock::backdrop { background: rgb(0 0 0 / 0.25); }
+.unlock h1 { margin: 0 0 1rem; color: var(--stamp); font-size: 1.6rem; font-weight: 600; }
+.unlock .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.3rem; }
+.unlock input { flex: 1; min-width: 0; }
+.unlock input, .unlock button {
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--faint);
+  border-radius: 2px;
+  background: var(--field);
+  color: inherit;
+  /* At least 16px, or iPhones zoom the page when the box is tapped. */
+  font: inherit;
+}
+.unlock button { cursor: pointer; }
+.unlock .main { border-color: var(--stamp); background: var(--stamp); color: var(--paper); font-weight: 600; }
+.unlock .main:disabled { opacity: 0.65; }
+.unlock :focus-visible { outline: 3px solid var(--stamp); outline-offset: 2px; }
+.unlock [role='alert'] { min-height: 1.4em; margin: 0.6rem 0; color: light-dark(#a3211a, #ffb4a8); }

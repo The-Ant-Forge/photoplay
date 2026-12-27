@@ -1,0 +1,12 @@
+# Private: family photos, documents and publishing settings never go in the repo
+photos/
+docs/
+publish.config.json
+public/library/
+public/backgrounds/
+.superpowers/
+
+node_modules/
+dist/
+test-results/
+playwright-report/

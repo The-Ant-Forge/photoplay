@@ -1,0 +1,10 @@
+{
+  "photosDir": "photos",
+  "libraries": [
+    { "folder": "Seaside prints", "name": "Our seaside", "border": "none" }
+  ],
+  "backgrounds": [
+    { "file": "table.jpg", "name": "Wooden table" },
+    { "file": "trial.jpg", "name": "Trial wood", "localOnly": true }
+  ]
+}

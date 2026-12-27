@@ -53,7 +53,7 @@ export function loadSettings(store: Store | null): Settings {
     backgroundPercent: within(LIMITS.backgroundPercent, saved.backgroundPercent, 100),
     order: oneOf(ORDERS, saved.order, 'taken'),
     back: saved.back === true,
-    seconds: within(LIMITS.seconds, saved.seconds, 5),
+    seconds: within(LIMITS.seconds, saved.seconds, 3),
     tiltDegrees: within(LIMITS.tiltDegrees, saved.tiltDegrees, 12),
     shadow: within(LIMITS.shadow, saved.shadow, 0.4),
     showNames: saved.showNames === true,

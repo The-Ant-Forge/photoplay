@@ -12,7 +12,7 @@ test('starts with sensible settings', () => {
   const s = loadSettings(memory())
   expect(s).toEqual({
     library: null, background: null, backgroundFit: 'fill', backgroundPercent: 100, order: 'taken', back: false,
-    seconds: 5, tiltDegrees: 12, shadow: 0.4, showNames: false, theme: 'auto', perLibrary: {},
+    seconds: 3, tiltDegrees: 12, shadow: 0.4, showNames: false, theme: 'auto', perLibrary: {},
   })
   expect(librarySettings(s, folder)).toEqual({ size: 0.35, border: { style: 'even', color: '#ffffff', width: 0.04 } })
   expect(librarySettings(s, published).border.style).toBe('none')
@@ -48,7 +48,7 @@ test.each(['not json', 'null', '[]', '{"theme":"pink","backgroundFit":"huge","or
   'damaged settings fall back to the usual ones: %s',
   (text) => {
     const s = loadSettings(memory(text))
-    expect(s).toMatchObject({ order: 'taken', seconds: 5, back: false, backgroundFit: 'fill', theme: 'auto' })
+    expect(s).toMatchObject({ order: 'taken', seconds: 3, back: false, backgroundFit: 'fill', theme: 'auto' })
     expect(librarySettings(s, published).size).toBe(0.35)
   },
 )
@@ -59,7 +59,7 @@ test('blocked storage is not a problem', () => {
     setItem: () => { throw new Error('blocked') },
   }
   const s = loadSettings(blocked)
-  expect(s.seconds).toBe(5)
+  expect(s.seconds).toBe(3)
   expect(() => saveSettings(blocked, s)).not.toThrow()
-  expect(loadSettings(null).seconds).toBe(5)
+  expect(loadSettings(null).seconds).toBe(3)
 })

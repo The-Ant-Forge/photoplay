@@ -41,6 +41,12 @@ export class Show {
     return true
   }
 
+  /** Stops showing photos until another library is opened. */
+  close(): void {
+    this.#source = null
+    this.#sequence = null
+  }
+
   reorder(): void {
     if (!this.#source) return
     const { by, back } = this.#deps.order()

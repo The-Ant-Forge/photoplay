@@ -11,7 +11,7 @@ test('uses every kind of photo, whatever the case of its ending', async () => {
   const names = ['a.JPG', 'b.jpeg', 'c.png', 'd.WebP', 'e.avif', 'f.gif', 'g.bmp', 'h.HEIC', 'i.heif']
   const source = await folderSource(names.map((n) => file(n)), 'Holiday')
   expect(source.photos.map((p) => p.name)).toEqual(names)
-  expect(source).toMatchObject({ id: 'folder', name: 'Holiday', defaultBorder: 'even', failures: 'drop' })
+  expect(source).toMatchObject({ id: 'folder:Holiday', name: 'Holiday', defaultBorder: 'even', failures: 'drop' })
   expect(source.photos[0]).toMatchObject({ taken: null, modified: 7 })
 })
 

@@ -34,7 +34,7 @@ export async function openPage(page: Page): Promise<void> {
 }
 
 export async function chooseFolder(page: Page, dir: string): Promise<void> {
-  const button = page.getByRole('button', { name: 'Choose folder' })
+  const button = page.getByRole('button', { name: 'Add folder' })
   if (!(await button.isVisible())) await page.keyboard.press('o')
   const waiting = page.waitForEvent('filechooser')
   await button.click()

@@ -5,18 +5,23 @@ import type { OrderBy } from '../order.ts'
 import type { Player } from '../player.ts'
 import { librarySettings, LIMITS, THEMES, withLibrary } from '../settings.ts'
 import type { LibrarySettings, Settings, Theme } from '../settings.ts'
+import { ICONS } from './icons.ts'
 
 export type PanelView = {
   settings(): Settings
   /** The library in use, or null before one is chosen. */
   current(): { id: string; defaultBorder: Border['style'] } | null
-  libraries(): { id: string; name: string }[]
+  libraries(): readonly { id: string; name: string }[]
+  /** The visitor's own folders, which can be taken off the list. */
+  folders(): readonly { id: string; name: string }[]
   backgrounds(): { id: string; name: string }[]
   /** True while published photos are waiting for their password. */
   locked(): boolean
   canForget(): boolean
   onChange(settings: Settings): void
-  onPickFolder(): void
+  onLibrary(id: string): void
+  onAddFolder(): void
+  onRemoveFolder(id: string): void
   onPickBackground(file: File): void
   onUnlock(): void
   onForget(): void
@@ -25,35 +30,32 @@ export type PanelView = {
 }
 
 const IDLE_MS = 3000
+const CODE = 'https://github.com/The-Ant-Forge/photoplay'
 const THEME_LOOKS: Record<Theme, { name: string; icon: string }> = {
-  auto: { name: 'automatic', icon: '<b>A</b>' },
-  light: {
-    name: 'light',
-    icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></svg>',
-  },
-  dark: { name: 'dark', icon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>' },
+  auto: { name: 'automatic', icon: ICONS.auto },
+  light: { name: 'light', icon: ICONS.sun },
+  dark: { name: 'dark', icon: ICONS.moon },
 }
 
 const TEMPLATE = `
 <button type="button" class="options-button" data-open aria-expanded="false" aria-controls="options">Options</button>
 <aside id="options" class="options" aria-label="Options" hidden>
-  <div class="bar">
-    <button type="button" data-pause>Pause</button>
-    <button type="button" data-next>Next photo</button>
-    <button type="button" data-clear>Clear the desk</button>
-    <button type="button" data-full>Full screen</button>
-    <button type="button" data-theme-button class="theme"></button>
-    <button type="button" data-close class="close" aria-label="Close options">Close</button>
+  <div class="bar" role="toolbar" aria-label="Controls">
+    <button type="button" data-pause></button>
+    <button type="button" data-next></button>
+    <button type="button" data-clear></button>
+    <button type="button" data-full></button>
+    <button type="button" data-theme-button></button>
+    <button type="button" data-close class="close"></button>
   </div>
   <div class="scroll">
     <fieldset>
       <legend>Photos</legend>
-      <p class="empty" data-empty>Choose a folder of photos to start. They stay on this device.</p>
+      <p class="empty" data-empty>Add a folder of photos to start. They stay on this device.</p>
       <div data-libraries class="libraries"></div>
       <div class="row">
-        <button type="button" data-folder>Choose folder</button>
+        <button type="button" data-folder>Add folder</button>
         <button type="button" data-unlock>Unlock family photos</button>
-        <button type="button" data-forget>Forget password on this device</button>
       </div>
       <label class="field">Order
         <select data-order>
@@ -94,7 +96,7 @@ const TEMPLATE = `
           <button type="button" class="swatch" data-colour="#ffffff" aria-label="White"></button>
           <button type="button" class="swatch" data-colour="#f3ead7" aria-label="Cream"></button>
           <button type="button" class="swatch" data-colour="#1a1a1a" aria-label="Black"></button>
-          <input type="color" data-colour-any aria-label="Another colour">
+          <input type="color" data-colour-any aria-label="Another colour" title="Another colour">
         </div>
       </div>
       <label class="field" data-border-only>Border width
@@ -117,8 +119,13 @@ const TEMPLATE = `
         <input type="range" data-percent step="5">
       </label>
     </fieldset>
+    <fieldset data-security>
+      <legend>Security</legend>
+      <div class="row"><button type="button" data-forget>Forget password on this device</button></div>
+    </fieldset>
     <p class="keys"><kbd>Space</kbd> pause <kbd>Right arrow</kbd> next <kbd>C</kbd> clear <kbd>F</kbd> full screen
       <kbd>O</kbd> options <kbd>Esc</kbd> put back <kbd>Shift</kbd> file name</p>
+    <p class="code"><a href="${CODE}" target="_blank" rel="noopener noreferrer">${ICONS.github} PhotoPlay on GitHub</a></p>
   </div>
 </aside>`
 
@@ -134,6 +141,10 @@ export class Panel {
     parent.append(this.#root)
     this.#panel = this.#find('#options')
     this.#button = this.#find('[data-open]')
+    this.#label('[data-next]', ICONS.next, 'Next photo')
+    this.#label('[data-clear]', ICONS.sweep, 'Clear the desk')
+    this.#label('[data-close]', ICONS.close, 'Close options')
+    this.#labelFullScreen()
     this.#setLimits()
     this.#listen()
     this.#showButtonOnActivity()
@@ -172,15 +183,14 @@ export class Panel {
     const print = this.#library()
     const bordered = print.border.style !== 'none'
 
-    this.#find('[data-pause]').textContent = player.paused ? 'Resume' : 'Pause'
+    if (player.paused) this.#label('[data-pause]', ICONS.play, 'Play')
+    else this.#label('[data-pause]', ICONS.pause, 'Pause')
     const look = THEME_LOOKS[settings.theme]
-    const theme = this.#find('[data-theme-button]')
-    theme.innerHTML = look.icon
-    theme.ariaLabel = theme.title = `Theme: ${look.name}`
+    this.#label('[data-theme-button]', look.icon, `Theme: ${look.name}`)
     document.documentElement.dataset.theme = settings.theme
     this.#find('[data-empty]').hidden = current !== null || this.#view.locked()
     this.#find('[data-unlock]').hidden = !this.#view.locked()
-    this.#find('[data-forget]').hidden = !this.#view.canForget()
+    this.#find('[data-security]').hidden = !this.#view.canForget()
     this.#listLibraries(current?.id ?? null)
 
     this.#set('[data-order]', settings.order)
@@ -211,25 +221,62 @@ export class Panel {
     this.#drawPreview(settings, print)
   }
 
+  /** Gives a button its icon, with the words as a tooltip and for screen readers. */
+  #label(selector: string, icon: string, text: string): void {
+    const button = this.#find(selector)
+    // Replacing the icon mid-click would lose the click, so only do it when it changes.
+    if (button.title === text) return
+    button.innerHTML = icon
+    button.ariaLabel = button.title = text
+  }
+
+  #labelFullScreen(): void {
+    if (document.fullscreenElement) this.#label('[data-full]', ICONS.leaveFullScreen, 'Leave full screen')
+    else this.#label('[data-full]', ICONS.fullScreen, 'Full screen')
+  }
+
   #library(): LibrarySettings {
     return librarySettings(this.#view.settings(), this.#view.current() ?? { id: '', defaultBorder: 'even' })
   }
 
   #listLibraries(current: string | null): void {
     const list = this.#find('[data-libraries]')
-    list.replaceChildren(
-      ...this.#view.libraries().map(({ id, name }) => {
-        const label = document.createElement('label')
-        label.className = 'check'
-        const radio = document.createElement('input')
-        radio.type = 'radio'
-        radio.name = 'library'
-        radio.value = id
-        radio.checked = id === current
-        label.append(radio, ` ${name}`)
-        return label
-      }),
-    )
+    const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLInputElement).value : null
+    const row = ({ id, name }: { id: string; name: string }) => {
+      const row = document.createElement('div')
+      row.className = 'library'
+      const label = document.createElement('label')
+      label.className = 'check'
+      const radio = document.createElement('input')
+      radio.type = 'radio'
+      radio.name = 'library'
+      radio.value = id
+      radio.checked = id === current
+      const text = document.createElement('span')
+      text.textContent = name
+      label.append(radio, text)
+      row.append(label)
+      return row
+    }
+    const folders = this.#view.folders().map((folder) => {
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'remove'
+      remove.value = `remove ${folder.id}`
+      remove.innerHTML = ICONS.close
+      remove.ariaLabel = `Remove ${folder.name}`
+      remove.title = `Remove ${folder.name} from this list. The photos are not deleted.`
+      remove.onclick = () => {
+        this.#find('[data-folder]').focus({ preventScroll: true })
+        this.#view.onRemoveFolder(folder.id)
+      }
+      const line = row(folder)
+      line.append(remove)
+      return line
+    })
+    list.replaceChildren(...this.#view.libraries().map(row), ...folders)
+    // The list has just been rebuilt, so give the keyboard its place back.
+    if (focused) [...list.querySelectorAll<HTMLInputElement>('input, button')].find((e) => e.value === focused)?.focus({ preventScroll: true })
   }
 
   #listBackgrounds(current: string | null): void {
@@ -310,13 +357,14 @@ export class Panel {
     click('[data-next]', () => this.#view.player.skip())
     click('[data-clear]', () => this.#view.onClear())
     click('[data-full]', () => toggleFullScreen())
-    click('[data-folder]', () => this.#view.onPickFolder())
+    document.addEventListener('fullscreenchange', () => this.#labelFullScreen())
+    click('[data-folder]', () => this.#view.onAddFolder())
     click('[data-unlock]', () => this.#view.onUnlock())
     click('[data-forget]', () => this.#view.onForget())
     click('[data-own-background]', () => this.#pickBackground())
 
     this.#find('[data-libraries]').addEventListener('change', (e) =>
-      this.#change({ ...this.#view.settings(), library: (e.target as HTMLInputElement).value }),
+      this.#view.onLibrary((e.target as HTMLInputElement).value),
     )
     input('[data-order]', (v) => ({ order: v as OrderBy }))
     input('[data-direction]', (v) => ({ back: v === 'back' }))
@@ -335,6 +383,7 @@ export class Panel {
     library('[data-width]', (v) => border({ width: Number(v) }))
     for (const swatch of this.#all('[data-colour]')) {
       swatch.style.background = swatch.dataset.colour!
+      swatch.title = swatch.ariaLabel!
       swatch.addEventListener('click', () => border({ color: swatch.dataset.colour! }))
     }
   }

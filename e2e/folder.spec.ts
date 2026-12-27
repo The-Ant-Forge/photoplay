@@ -1,6 +1,6 @@
 import { copyFile, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expect, test } from './test.ts'
 import { chooseFolder, count, openPage, skip } from './desk.ts'
 import { makeFolder } from './photos.ts'
@@ -76,8 +76,13 @@ test('the offer to reopen a folder goes away once another is chosen', async ({ p
       request.onupgradeneeded = () => request.result.createObjectStore('values')
       request.onsuccess = () => resolve(request.result)
     })
-    await new Promise((resolve) => (db.transaction('values', 'readwrite').objectStore('values').put(folder, 'folder').onsuccess = resolve))
+    // As saved before there could be several folders.
+    const values = db.transaction('values', 'readwrite').objectStore('values')
+    values.delete('folders')
+    await new Promise((resolve) => (values.put(folder, 'folder').onsuccess = resolve))
     db.close()
+    const settings = JSON.parse(localStorage.getItem('photoplay-settings')!)
+    localStorage.setItem('photoplay-settings', JSON.stringify({ ...settings, library: 'folder' }))
   })
   await page.addInitScript(() => {
     Object.assign(FileSystemDirectoryHandle.prototype, { queryPermission: async () => 'prompt' })
@@ -88,4 +93,87 @@ test('the offer to reopen a folder goes away once another is chosen', async ({ p
   await chooseFolder(page, await makeFolder(2))
   await expect.poll(() => count(page)).toBe(1)
   await expect(offer).toBeHidden()
+})
+
+test('several folders can be added, switched between and removed', async ({ page }) => {
+  await openPage(page)
+  const [one, two] = [await makeFolder(1), await makeFolder(2)]
+  const row = (dir: string) => page.getByRole('radio', { name: basename(dir) })
+  const showing = () => page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('[name=library]')].findIndex((r) => r.checked))
+  await chooseFolder(page, one)
+  // The options close once there is something to show.
+  await expect(page.locator('#options')).toBeHidden()
+  await page.keyboard.press('o')
+  await expect(row(one)).toBeChecked()
+  await chooseFolder(page, two)
+  await expect(row(two)).toBeChecked()
+  await row(one).check()
+  await expect.poll(showing).toBe(0)
+  await expect.poll(() => count(page)).toBe(1)
+
+  // Removing the one on show moves on to the other.
+  await page.getByRole('button', { name: `Remove ${basename(one)}` }).click()
+  await expect(row(one)).toHaveCount(0)
+  await expect(row(two)).toBeChecked()
+  await expect.poll(() => count(page)).toBe(1)
+  await page.getByRole('button', { name: `Remove ${basename(two)}` }).click()
+  await expect(page.getByRole('radio')).toHaveCount(0)
+  await expect(page.getByText('Add a folder of photos to start')).toBeVisible()
+  await page.waitForTimeout(600)
+  expect(await count(page)).toBe(0)
+})
+
+test('every added folder is still listed on the next visit', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome and Edge remember folders')
+  await page.route('**/library/index.json', (route) => route.fulfill({ status: 404 }))
+  // Stand in for the system folder window with folders the browser keeps for the page.
+  await page.addInitScript(() => {
+    const wanted = ['Holiday', 'Garden', 'Holiday']
+    let next = 0
+    Object.assign(window, {
+      showDirectoryPicker: async () => (await navigator.storage.getDirectory()).getDirectoryHandle(wanted[next++]),
+    })
+    Object.assign(FileSystemDirectoryHandle.prototype, { queryPermission: async () => 'granted', requestPermission: async () => 'granted' })
+  })
+  await page.goto('./')
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    for (const name of ['Holiday', 'Garden']) {
+      const folder = await root.getDirectoryHandle(name, { create: true })
+      const file = await (await folder.getFileHandle(`${name}.png`, { create: true })).createWritable()
+      const canvas = document.createElement('canvas')
+      await file.write(await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!))))
+      await file.close()
+    }
+  })
+  const radio = (name: string) => page.getByRole('radio', { name })
+  const add = async () => {
+    const button = page.getByRole('button', { name: 'Add folder' })
+    if (!(await button.isVisible())) await page.keyboard.press('o')
+    await button.click()
+  }
+  await add()
+  await expect(page.locator('#options')).toBeHidden()
+  await page.keyboard.press('o')
+  await expect(radio('Holiday')).toBeChecked()
+  await add()
+  await expect(radio('Garden')).toBeChecked()
+  // Adding one that is already there only selects it.
+  await add()
+  await expect(radio('Holiday')).toBeChecked()
+  await expect(page.getByRole('radio')).toHaveCount(2)
+
+  await page.reload()
+  await expect.poll(() => count(page)).toBe(1)
+  await page.keyboard.press('o')
+  await expect(radio('Holiday')).toBeChecked()
+  await radio('Garden').check()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('photoplay-settings')!).library)).toBe('folder:Garden')
+  await page.getByRole('button', { name: 'Remove Holiday' }).click()
+  await expect(page.getByRole('radio')).toHaveCount(1)
+  await page.reload()
+  await expect.poll(() => count(page)).toBe(1)
+  await page.keyboard.press('o')
+  await expect(radio('Garden')).toBeChecked()
+  await expect(page.getByRole('radio')).toHaveCount(1)
 })

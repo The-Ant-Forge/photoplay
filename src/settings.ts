@@ -79,6 +79,11 @@ export function withLibrary(settings: Settings, library: LibraryKind, change: Pa
   return { ...settings, perLibrary: { ...settings.perLibrary, [library.id]: updated } }
 }
 
+export function withoutLibrary(settings: Settings, id: string): Settings {
+  const { [id]: _, ...perLibrary } = settings.perLibrary
+  return { ...settings, perLibrary }
+}
+
 function readLibrary(value: unknown, style: Border['style']): LibrarySettings {
   const saved = asRecord(value)
   const border = asRecord(saved.border)

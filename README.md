@@ -4,7 +4,7 @@ Photos tossed onto a table, one after another, until they pile up like a stack o
 
 ## Using it
 
-- **Your own photos:** open the options, choose a folder, and every photo in it is used. Folders inside it are ignored. Your photos never leave your device.
+- **Your own photos:** open the options, add a folder, and every photo in it is used. Folders inside it are ignored. Add as many as you like and pick which one to show; the red cross takes one off the list without touching the photos. Your photos never leave your device.
 - **Family photos:** these need the family password. You only type it once on each device.
 - **Look closer:** click or tap a photo to pick it up. Click again to toss it back. Swipe it left for the next photo, or right for the one before.
 
@@ -18,7 +18,7 @@ Photos tossed onto a table, one after another, until they pile up like a stack o
 | Esc | Put the open photo back |
 | Shift | Show the open photo's file name |
 
-Chrome and Edge on a computer remember your folder for next time. Other browsers ask for it on each visit, and on phones you may pick photos instead of a folder.
+Chrome and Edge on a computer remember your folders for next time. Other browsers ask for them on each visit, and on phones you may pick photos instead of a folder.
 
 ## Developing
 

@@ -6,12 +6,12 @@ import { Pile } from './pile.ts'
 import type { PrintStyle } from './pile.ts'
 import { Player } from './player.ts'
 import { Prints } from './prints.ts'
-import { librarySettings, loadSettings, saveSettings } from './settings.ts'
+import { librarySettings, loadSettings, saveSettings, withoutLibrary } from './settings.ts'
 import type { Settings } from './settings.ts'
 import { Show } from './show.ts'
 import { decode } from './sources/decode.ts'
-import { folderSource, pickFolder, rememberedFolder } from './sources/folder.ts'
-import type { Picked } from './sources/folder.ts'
+import { pickFolder } from './sources/folder.ts'
+import { Folders } from './sources/folders.ts'
 import { fetchIndex, forgetKey, reopen, unlock } from './sources/published.ts'
 import type { Photo, PhotoSource } from './sources/types.ts'
 import { Stage } from './stage.ts'
@@ -29,7 +29,10 @@ const pile = new Pile()
 const prints = new Prints()
 const photoName = new PhotoName(document.body)
 const notify = createNotice(document.body)
+/** The published libraries, once unlocked. */
 const libraries: PhotoSource[] = []
+const folders = new Folders()
+let choice = 0
 let settings = loadSettings(storage)
 
 const desk = (): Size => stage.size
@@ -75,6 +78,7 @@ const [backgrounds, published] = await Promise.all([
     reachable = false
     return null
   }),
+  folders.load(),
 ])
 let unlocked = false
 let withdrawOffer = () => {}
@@ -84,11 +88,14 @@ const panel = new Panel(document.body, {
   settings: () => settings,
   current: () => show.source,
   libraries: () => libraries,
+  folders: () => folders.list,
   backgrounds: () => [...backgrounds, ...(hasOwnBackground ? [{ id: OWN_BACKGROUND, name: 'My own picture' }] : [])],
   locked: () => published !== null && !unlocked,
   canForget: () => unlocked,
   onChange: apply,
-  onPickFolder: () => void chooseFolder(),
+  onLibrary: (id) => void chooseLibrary(id),
+  onAddFolder: () => void addFolder(),
+  onRemoveFolder: (id) => void removeFolder(id),
   onPickBackground: (file) => void useOwnBackground(file),
   onUnlock: () => void unlockPublished(),
   onForget: () => void forgetPassword(),
@@ -101,10 +108,6 @@ function apply(changed: Settings): void {
   settings = changed
   saveSettings(storage, settings)
   photoName.wanted = settings.showNames
-  if (settings.library !== before.library) {
-    const chosen = libraries.find((l) => l.id === settings.library)
-    if (chosen) openLibrary(chosen)
-  }
   if (settings.order !== before.order || settings.back !== before.back) {
     show.reorder()
     player.discardNext()
@@ -155,34 +158,54 @@ async function forgetPassword(): Promise<void> {
   location.reload()
 }
 
-async function chooseFolder(): Promise<void> {
+/** Shows another library. Reading a folder can take a while, so only the latest choice counts. */
+async function chooseLibrary(id: string): Promise<void> {
+  const mine = ++choice
+  const source = libraries.find((l) => l.id === id) ?? (await folders.open(id))
+  if (mine !== choice) return
+  if (source) openLibrary(source)
+  else if (folders.list.some((f) => f.id === id)) notify(`${folderName(id)} could not be opened. It may have moved, or need permission.`)
+  panel.refresh()
+}
+
+const folderName = (id: string) => folders.list.find((f) => f.id === id)?.name
+
+async function addFolder(): Promise<void> {
   const firstTime = show.source === null
   const picked = await pickFolder()
   if (!picked) return
-  await openFolder(picked)
+  const mine = ++choice
+  const source = await folders.add(picked)
+  if (mine === choice) openLibrary(source)
+  panel.refresh()
   if (firstTime && show.source) panel.close()
 }
 
-async function openFolder(picked: Picked): Promise<void> {
-  const source = await folderSource(picked.files, picked.name)
-  if (source.photos.length > 0) {
-    const old = libraries.findIndex((l) => l.id === source.id)
-    libraries.splice(old < 0 ? libraries.length : old, 1, source)
+/** Takes a folder off the list. If it was on show, another that is ready takes its place. */
+async function removeFolder(id: string): Promise<void> {
+  choice++
+  await folders.remove(id)
+  settings = withoutLibrary(settings, id)
+  if (settings.library === id) {
+    settings = { ...settings, library: null }
+    withdrawOffer()
   }
-  openLibrary(source)
+  saveSettings(storage, settings)
+  if (show.source?.id === id) {
+    show.close()
+    player.reset()
+    const ready = []
+    for (const folder of folders.list) if (await folders.isReady(folder.id)) ready.push(folder)
+    const other = libraries[0] ?? ready[0]
+    if (other) await chooseLibrary(other.id)
+  }
+  panel.refresh()
 }
 
 /** Reopens last time's folder. The browser may insist on a click first. */
-async function reopenFolder(): Promise<void> {
-  const last = await rememberedFolder()
-  if (!last) return
-  const open = async () => {
-    const picked = await last.open()
-    if (picked) await openFolder(picked)
-    else notify(`${last.name} could not be opened. Choose a folder in the options.`)
-  }
-  if (last.allowed) await open()
-  else await askToReopen(last.name, open)
+async function reopenFolder(id: string): Promise<void> {
+  if (await folders.isReady(id)) await chooseLibrary(id)
+  else await askToReopen(folderName(id)!, () => chooseLibrary(id))
 }
 
 function askToReopen(name: string, open: () => Promise<void>): Promise<void> {
@@ -213,7 +236,7 @@ async function begin(): Promise<void> {
     reachable = false
   }
   if (!reachable) notify('The family photos could not be reached. Check your connection and reload the page.')
-  if (settings.library === 'folder') await reopenFolder()
+  if (folders.list.some((f) => f.id === settings.library)) await reopenFolder(settings.library!)
   if (show.source) return
   const last = libraries.find((l) => l.id === settings.library) ?? libraries[0]
   if (last) openLibrary(last)
@@ -280,6 +303,8 @@ const wasDragged = watchSwipes(canvas, {
   swipe: (step) => player.turn(step),
 })
 canvas.addEventListener('click', (e) => {
+  // With the options open, a click on the desk only puts them away.
+  if (!wasDragged() && panel.close()) return
   // The later clicks of a double click are not separate requests.
   if (e.detail <= 1 && !wasDragged()) player.click({ x: e.clientX, y: e.clientY })
 })

@@ -154,3 +154,60 @@ test('one button steps the theme through automatic, light and dark', async ({ pa
   await expect(button).toHaveAccessibleName('Theme: automatic')
   expect(await isDark()).toBe(false)
 })
+
+test('clicking the desk closes the options without picking up a photo @touch', async ({ page, hasTouch }) => {
+  await withPile(page, await makeFolder(3), 2)
+  const panel = page.getByRole('complementary', { name: 'Options' })
+  if (!(await panel.isVisible())) await page.keyboard.press('o')
+  await expect(panel).toBeVisible()
+  // Put a photo where the click will land, clear of the panel.
+  const spot = { x: 100, y: 100 }
+  await page.evaluate(({ x, y }) => {
+    const { pile } = window.__photoplay
+    const { id, ...item } = pile.items.at(-1)!
+    pile.lift(id)
+    pile.land({ ...item, at: { cx: x, cy: y, angle: 0 } })
+  }, spot)
+  const press = () => (hasTouch ? page.touchscreen.tap(spot.x, spot.y) : page.mouse.click(spot.x, spot.y))
+  await press()
+  await expect(panel).toBeHidden()
+  expect(await page.evaluate(() => window.__photoplay.player.phase)).toBe('tossing')
+  await page.waitForTimeout(500)
+  await press()
+  await expect.poll(() => page.evaluate(() => window.__photoplay.player.phase)).toBe('viewing')
+})
+
+test('the buttons along the top say what they do, and pause turns into play', async ({ page }) => {
+  await withPile(page, await makeFolder(3), 1)
+  await page.keyboard.press('o')
+  const bar = page.getByRole('toolbar', { name: 'Controls' })
+  const names = () => bar.getByRole('button').evaluateAll((all) => all.map((b) => [b.ariaLabel, b.hasAttribute('title')]))
+  const all = await names()
+  expect(all.map(([name]) => name).filter((name) => name !== 'Full screen')).toEqual([
+    'Play', 'Next photo', 'Clear the desk', 'Theme: automatic', 'Close options',
+  ])
+  for (const [, hasTip] of all) expect(hasTip).toBe(true)
+  await bar.getByRole('button', { name: 'Play' }).click()
+  await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible()
+  expect(await paused(page)).toBe(false)
+  await bar.getByRole('button', { name: 'Close options' }).click()
+  await expect(bar).toBeHidden()
+})
+
+test('the options end with a link to the code', async ({ page }) => {
+  await openPage(page)
+  const link = page.getByRole('link', { name: 'PhotoPlay on GitHub' })
+  await expect(link).toHaveAttribute('href', 'https://github.com/The-Ant-Forge/photoplay')
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', /noreferrer/)
+})
+
+test('every button without words shows what it does on hover', async ({ page }) => {
+  await openPage(page)
+  await chooseFolder(page, await makeFolder(1))
+  if (!(await page.locator('#options').isVisible())) await page.keyboard.press('o')
+  const silent = await page.locator('#options').evaluate((el) =>
+    [...el.querySelectorAll<HTMLElement>('button, input[type=color]')].filter((b) => !b.title && !/\w{2}/.test(b.textContent!)).map((b) => b.outerHTML),
+  )
+  expect(silent).toEqual([])
+})

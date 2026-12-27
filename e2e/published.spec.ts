@@ -127,7 +127,7 @@ test('a stalled photo index is reported, not mistaken for nothing published', as
   await visit(page)
   await page.clock.fastForward(11_000)
   await expect(page.getByRole('status')).toHaveText('The family photos could not be reached. Check your connection and reload the page.')
-  await expect(page.getByRole('button', { name: 'Choose folder' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add folder' })).toBeVisible()
 })
 
 test('the photos either side are ready before a swipe, even if the connection then drops', async ({ page }) => {
@@ -152,4 +152,19 @@ test('the photos either side are ready before a swipe, even if the connection th
     }, step)
   // Three photos, so the one before the first is the last.
   expect(await turned(-1)).toEqual({ name: 'harbour 3.jpg', sharp: true })
+})
+
+test('forgetting the password has its own section, only once unlocked', async ({ page }) => {
+  await visit(page)
+  await page.getByRole('button', { name: 'Use my own photos' }).click()
+  const security = page.getByRole('group', { name: 'Security' })
+  await expect(page.getByRole('group', { name: 'Desk' })).toBeVisible()
+  await expect(security).toBeHidden()
+  await page.getByRole('button', { name: 'Unlock family photos' }).click()
+  await unlock(page)
+  await expect.poll(() => count(page)).toBe(1)
+  await page.keyboard.press('o')
+  await expect(security.getByRole('button', { name: 'Forget password on this device' })).toBeVisible()
+  // The album belongs to the page, so it has no cross.
+  await expect(page.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
 })
